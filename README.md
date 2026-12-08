@@ -2,6 +2,10 @@
 
 # Laravel Rust Settings
 
+[![Release](https://img.shields.io/github/v/release/jeffersongoncalves/laravel-rust-settings?style=flat-square)](https://github.com/jeffersongoncalves/laravel-rust-settings/releases)
+[![Tests](https://img.shields.io/github/actions/workflow/status/jeffersongoncalves/laravel-rust-settings/tests.yml?branch=main&label=tests&style=flat-square)](https://github.com/jeffersongoncalves/laravel-rust-settings/actions/workflows/tests.yml)
+[![License](https://img.shields.io/github/license/jeffersongoncalves/laravel-rust-settings?style=flat-square)](LICENSE.md)
+
 Strongly typed settings stored in the database for [Laravel for Rust](https://laravel.com/rust). A settings group is a plain serde struct with a `Default`. Read it with `get`, change it, store it with `save`.
 
 Inspired by [spatie/laravel-settings](https://github.com/spatie/laravel-settings) and **table-compatible with it**: same `settings` table, one row per property, the payload being the JSON-encoded value. A PHP app using spatie/laravel-settings and a Rust app using this crate can share the same database.
