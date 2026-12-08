@@ -15,7 +15,7 @@ Inspired by [spatie/laravel-settings](https://github.com/spatie/laravel-settings
 ## How it differs from spatie/laravel-settings
 
 - **Defaults live in `Default`, not in settings migrations.** A property without a row reads as its default, so there is nothing to seed. `save` writes the rows.
-- **No settings repositories, casts or encryption.** Field types are whatever serde handles.
+- **No settings repositories or casts.** Field types are whatever serde handles.
 - **Locked properties** (`locked = true`) are read normally and left alone by `save`, like in spatie. Lock or unlock them on the `Setting` model.
 
 ## Installation
@@ -74,9 +74,22 @@ use laravel_rust_settings::Setting;
 Setting::query().filter(Setting::group.eq("general")).get().await?;
 ```
 
+### Encrypted properties
+
+List them in `ENCRYPTED`, like spatie's `encrypted()`. They are stored as Laravel's `encrypt($value)` output (`APP_KEY`, PHP-serialized value), so a PHP app with the same `APP_KEY` reads them too, and the other way round.
+
+```rust
+impl Settings for DiscordSettings {
+    const GROUP: &'static str = "discord";
+    const ENCRYPTED: &'static [&'static str] = &["webhook_url"];
+}
+```
+
+PHP writes an empty array as `[]`: it reads as an empty map for map fields.
+
 ## Errors
 
-`get` fails when the query fails or a stored payload doesn't fit its field type. `save` fails when a query fails.
+`get` fails when the query fails, a stored payload doesn't fit its field type or an encrypted one can't be decrypted. `save` fails when a query or an encryption fails.
 
 ## Testing
 

@@ -8,6 +8,8 @@
 //! [`get`] starts from the defaults and overlays the stored rows, [`save`] writes one row per
 //! field. Missing rows read as the default, so no settings migration is needed to seed them.
 
+mod php;
+
 use laravel::config::{Config, Env};
 use laravel::container::Registrar;
 use laravel::db::Json;
@@ -22,6 +24,10 @@ use serde_json::{Map, Value};
 pub trait Settings: Serialize + DeserializeOwned + Default + Send + Sync + 'static {
     /// The `group` column, like spatie's `Settings::group()`.
     const GROUP: &'static str;
+
+    /// Properties stored encrypted, like spatie's `Settings::encrypted()`: the payload is
+    /// Laravel's `encrypt($value)` (APP_KEY, PHP-serialized value), readable by both apps.
+    const ENCRYPTED: &'static [&'static str] = &[];
 }
 
 /// One stored property. `locked` properties keep their stored value on [`save`].
@@ -58,26 +64,49 @@ fn fields<T: Settings>(value: &T) -> laravel::Result<Map<String, Value>> {
 pub async fn get<T: Settings>() -> laravel::Result<T> {
     let mut map = fields(&T::default())?;
     for row in rows(T::GROUP).await? {
-        map.insert(row.name, row.payload.0);
+        let mut value = decoded::<T>(&row)?;
+        // PHP encodes an empty map as `[]`.
+        if value == Value::Array(vec![]) && map.get(&row.name).is_some_and(Value::is_object) {
+            value = Value::Object(Map::new());
+        }
+        map.insert(row.name, value);
     }
     Ok(serde_json::from_value(Value::Object(map))?)
+}
+
+/// The row's value, decrypted when the property is in [`Settings::ENCRYPTED`].
+fn decoded<T: Settings>(row: &Setting) -> laravel::Result<Value> {
+    match &row.payload.0 {
+        Value::String(encrypted) if T::ENCRYPTED.contains(&row.name.as_str()) => {
+            php::unserialize(&laravel::crypt::decrypt_string(encrypted)?).ok_or_else(|| {
+                laravel::Error::msg(format!("{}: invalid encrypted value", row.name))
+            })
+        }
+        value => Ok(value.clone()),
+    }
 }
 
 /// Store every field of `value` as a row of `T::GROUP` (locked rows are left alone).
 ///
 /// # Errors
 ///
-/// When a query fails.
+/// When a query or an encryption fails.
 pub async fn save<T: Settings>(value: &T) -> laravel::Result<()> {
     let mut stored = rows(T::GROUP).await?;
-    for (name, payload) in fields(value)? {
+    for (name, value) in fields(value)? {
+        let payload = if T::ENCRYPTED.contains(&name.as_str()) {
+            Value::String(laravel::crypt::encrypt_string(&php::serialize(&value))?)
+        } else {
+            value.clone()
+        };
         match stored.iter_mut().find(|row| row.name == name) {
-            Some(row) if row.locked || row.payload.0 == payload => {}
+            Some(row) if row.locked => {}
+            Some(row) if decoded::<T>(row).is_ok_and(|current| current == value) => {}
             Some(row) => {
                 update!(row {
                     payload: Json(payload)
                 })
-                .await?
+                .await?;
             }
             None => {
                 create!(Setting {
