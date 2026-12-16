@@ -1,8 +1,8 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
 /// Same table as spatie/laravel-settings, so a PHP app and a Rust app can share it.
 /// Skipped when the table already exists (created by the PHP app).
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     if tx.schema().has_table("settings").await? {
         return Ok(());
     }
